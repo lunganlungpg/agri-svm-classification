@@ -1,0 +1,859 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SVM Algorithm Visualiser · Crop Health Phenomics</title>
+<meta name="description" content="Watch a support vector machine train on 360 field observations of crop health. Step through SMO for each one-vs-one sub-problem, change the kernel, C and gamma, and see decision regions, support vectors and test accuracy update live.">
+<meta property="og:title" content="SVM Algorithm Visualiser · Crop Health Phenomics">
+<meta property="og:description" content="Interactive, step-by-step SMO training of a multiclass SVM on crop phenomics data.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 29C9 22 6 15 16 3c10 12 7 19 0 26z' fill='%23009E73'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f7f8f5; --surface:#ffffff; --surface-2:#f1f4ee; --border:#dde3d6;
+  --text:#14201a; --muted:#5a6a60; --accent:#0b7a55; --accent-soft:#d3f2e4;
+  --c0:#009E73; --c1:#D98E04; --c2:#7B4FBF; --good:#2b8a3e; --warn:#b35c00; --bad:#c92a2a;
+  --shadow:0 1px 2px rgba(16,24,16,.05),0 4px 16px rgba(16,24,16,.06);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0b110e; --surface:#121a16; --surface-2:#18221d; --border:#26332c;
+    --text:#e5ece8; --muted:#97a69d; --accent:#3ddc97; --accent-soft:#0c3324;
+    --c0:#34d1a1; --c1:#f5b83d; --c2:#b08cf0; --good:#51cf66; --warn:#ffa94d; --bad:#ff6b6b;
+    --shadow:0 1px 2px rgba(0,0,0,.4),0 6px 24px rgba(0,0,0,.35);
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0b110e; --surface:#121a16; --surface-2:#18221d; --border:#26332c;
+  --text:#e5ece8; --muted:#97a69d; --accent:#3ddc97; --accent-soft:#0c3324;
+  --c0:#34d1a1; --c1:#f5b83d; --c2:#b08cf0; --good:#51cf66; --warn:#ffa94d; --bad:#ff6b6b;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 6px 24px rgba(0,0,0,.35);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--accent)}
+code,.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,monospace;font-size:.9em}
+:not(pre)>code{background:var(--surface-2);border:1px solid var(--border);padding:.05em .35em;border-radius:5px}
+.wrap{max-width:1160px;margin:0 auto;padding:0 20px}
+@media (max-width:480px){.wrap{padding:0 14px}}
+nav.top{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--border)}
+nav.top .wrap{display:flex;align-items:center;gap:18px;height:56px}
+.brand{font-weight:700;text-decoration:none;color:var(--text);white-space:nowrap}
+nav.top .links{display:flex;gap:18px;margin-left:auto;overflow-x:auto;scrollbar-width:none}
+nav.top .links a{color:var(--muted);text-decoration:none;font-size:.92rem;white-space:nowrap}
+nav.top .links a:hover{color:var(--text)}
+#theme{display:grid;place-items:center;background:none;border:1px solid var(--border);color:var(--text);border-radius:8px;width:34px;height:34px;cursor:pointer;flex:none}
+@media (max-width:640px){nav.top .links a.opt{display:none}}
+header.hero{padding:52px 0 26px}
+.eyebrow{color:var(--accent);font-weight:600;font-size:.85rem;letter-spacing:.08em;text-transform:uppercase}
+h1{font-size:clamp(1.9rem,5vw,2.9rem);line-height:1.1;margin:.3em 0 .4em;letter-spacing:-.02em}
+.lede{font-size:1.08rem;color:var(--muted);max-width:780px;margin:0}
+section{padding:38px 0;border-top:1px solid var(--border)}
+h2{font-size:clamp(1.35rem,3vw,1.8rem);margin:0 0 .3em}
+h2 .n{color:var(--accent);font-family:"JetBrains Mono",monospace;font-size:.8em;margin-right:.4em}
+h3{font-size:1.02rem;margin:0 0 .4em}
+.sub{color:var(--muted);margin:0 0 20px;max-width:800px}
+.eq{font:600 .98rem/1.7 "JetBrains Mono",monospace;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:11px 15px;overflow-x:auto;white-space:nowrap;margin:0 0 18px}
+.panel{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr);gap:20px;align-items:start}
+@media (max-width:880px){.panel{grid-template-columns:1fr}}
+.stage{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:10px;box-shadow:var(--shadow)}
+.stage canvas{display:block;width:100%;border-radius:8px}
+.cap{font-size:.8rem;color:var(--muted);margin:6px 4px 0;display:flex;gap:12px;flex-wrap:wrap}
+.controls{display:flex;flex-direction:column;gap:13px}
+.ctrl label{display:flex;justify-content:space-between;font-weight:600;font-size:.9rem;margin-bottom:5px}
+.ctrl label output{font-family:"JetBrains Mono",monospace;color:var(--accent)}
+.ctrl small{color:var(--muted);display:flex;justify-content:space-between;font-size:.76rem}
+input[type=range]{width:100%;accent-color:var(--accent)}
+select{width:100%;padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);font:500 .9rem Inter,sans-serif}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button,.btn{flex:1 1 auto;padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer;font:500 .86rem Inter,sans-serif}
+.seg button[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);font-weight:700}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+:root[data-theme="dark"] .btn.primary{color:#04140d}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .btn.primary{color:#04140d}}
+.btn:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:8px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stat{background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:8px 11px}
+.stat b{display:block;font:700 1.12rem "JetBrains Mono",monospace}
+.stat span{font-size:.75rem;color:var(--muted)}
+.note{background:var(--accent-soft);border-radius:10px;padding:11px 13px;font-size:.9rem}
+.sw{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:0}
+.gaps{display:grid;gap:6px;font-size:.8rem}
+.gaps .g{display:grid;grid-template-columns:118px 1fr 62px;gap:8px;align-items:center}
+.bar{height:8px;background:var(--surface-2);border:1px solid var(--border);border-radius:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);width:0;transition:width .15s}
+.cm{width:100%;border-collapse:collapse;font:600 .82rem "JetBrains Mono",monospace;text-align:center}
+.cm th{font:600 .72rem Inter,sans-serif;color:var(--muted);padding:4px}
+.cm td{padding:7px 4px;border:1px solid var(--border)}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px;box-shadow:var(--shadow)}
+.card p{margin:.2em 0 0;color:var(--muted);font-size:.93rem}
+.status{font-weight:600}.status.good{color:var(--good)}.status.warn{color:var(--warn)}
+footer{padding:34px 0 54px;color:var(--muted);font-size:.9rem;border-top:1px solid var(--border)}
+footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
+</style>
+</head>
+<body>
+<nav class="top" aria-label="Main"><div class="wrap">
+  <a class="brand" href="#">🌱 SVM Visualiser</a>
+  <div class="links"><a href="#train">Training</a><a class="opt" href="#search">C × γ search</a><a class="opt" href="#how">How it works</a><a href="https://github.com/lunganlungpg/agri-svm-classification">GitHub</a></div>
+  <button id="theme" title="Toggle light/dark theme" aria-label="Toggle theme"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.5a6.5 6.5 0 0 1 0 13z" fill="currentColor"/></svg></button>
+</div></nav>
+
+<header class="hero"><div class="wrap">
+  <div class="eyebrow">Algorithm visualiser · agri-svm-classification</div>
+  <h1>Watch an SVM learn crop health</h1>
+  <p class="lede">360 field observations of <span style="color:var(--c0);font-weight:600">Healthy</span>, <span style="color:var(--c1);font-weight:600">Nutrient deficiency</span> and <span style="color:var(--c2);font-weight:600">Fungal blight</span> plants. Pick two sensor features and a kernel, then watch the SMO solver fit the three one-vs-one SVMs that scikit-learn's <code>SVC</code> trains for a three-class problem. Every control restarts training immediately.</p>
+</div></header>
+
+<main>
+<section id="train"><div class="wrap">
+  <h2><span class="n">01</span>Training, step by step</h2>
+  <p class="sub">Features are standardised with the training-set mean and standard deviation, just as <code>StandardScaler</code> does in the Python pipeline. Filled dots are training plants; hollow dots are the held-out test plants.</p>
+  <div class="eq">f<sub>ab</sub>(x) = Σ<sub>i</sub> α<sub>i</sub>y<sub>i</sub>K(x<sub>i</sub>, x) − ρ<sub>ab</sub> &nbsp;·&nbsp; class = majority vote over (H,ND), (H,FB), (ND,FB)</div>
+  <div class="panel">
+    <div>
+      <div class="stage">
+        <canvas id="map" data-h="440" data-ratio="1" aria-label="Decision regions of the multiclass SVM"></canvas>
+        <div class="cap"><span><span class="sw" style="background:var(--c0)"></span>Healthy</span><span><span class="sw" style="background:var(--c1)"></span>Nutrient def.</span><span><span class="sw" style="background:var(--c2)"></span>Fungal blight</span><span>ring = support vector (dashed: α = C)</span></div>
+      </div>
+      <div class="stage" style="margin-top:14px">
+        <canvas id="alpha" data-h="140" aria-label="Dual weights alpha for each training point"></canvas>
+        <div class="cap"><span id="alphaCap">α<sub>i</sub> per training point in each sub-problem; dashed line is C</span></div>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="two">
+        <div class="ctrl"><label for="fx">x feature</label><select id="fx"></select></div>
+        <div class="ctrl"><label for="fy">y feature</label><select id="fy"></select></div>
+      </div>
+      <div class="ctrl"><label>Kernel</label><div class="seg" id="kSeg"><button data-v="linear">Linear</button><button data-v="rbf" aria-pressed="true">RBF</button><button data-v="poly">Polynomial</button></div></div>
+      <div class="ctrl"><label for="cC">C <output id="cO"></output></label><input id="cC" type="range" min="-2" max="3" step="0.05" value="0.3"><small><span>wide, soft margin</span><span>narrow, hard margin</span></small></div>
+      <div class="ctrl" id="gWrap"><label for="gam">γ <output id="gO"></output></label><input id="gam" type="range" min="-2" max="2" step="0.05" value="-0.3"><small><span>smooth</span><span id="gScale">scale = 0.5</span><span>local</span></small></div>
+      <div class="ctrl" id="dWrap" hidden><label for="deg">Degree d (coef0 = 1) <output id="dO"></output></label><input id="deg" type="range" min="2" max="5" step="1" value="3"></div>
+      <div class="ctrl"><label>Focus</label><div class="seg" id="fSeg"><button data-v="-1" aria-pressed="true">All</button><button data-v="0">H vs ND</button><button data-v="1">H vs FB</button><button data-v="2">ND vs FB</button></div></div>
+      <div class="ctrl"><label for="spd">Speed <output id="spdO"></output></label><input id="spd" type="range" min="0" max="6" step="1" value="2"></div>
+      <div class="row"><button class="btn primary" id="play">Pause</button><button class="btn" id="step">Step</button><button class="btn" id="finish">Finish</button><button class="btn" id="split">New split</button></div>
+      <div class="gaps" id="gaps"></div>
+      <div class="stats">
+        <div class="stat"><b id="sIt">0</b><span>SMO iterations (total)</span></div>
+        <div class="stat"><b id="sSV">0</b><span>support vectors</span></div>
+        <div class="stat"><b id="sTr">–</b><span>train accuracy</span></div>
+        <div class="stat"><b id="sTe">–</b><span>test accuracy</span></div>
+      </div>
+      <table class="cm" id="cm" aria-label="Test-set confusion matrix"></table>
+      <div class="note" id="note"></div>
+    </div>
+  </div>
+</div></section>
+
+<section id="search"><div class="wrap">
+  <h2><span class="n">02</span>C × γ search with 5-fold cross-validation</h2>
+  <p class="sub">The repository's grid search, rerun live in your browser on the two features and the kernel selected above. Each cell trains 15 SVMs (5 folds × 3 sub-problems) on the training split only; the test plants stay untouched. Click a cell to load that C and γ into the trainer.</p>
+  <div class="panel">
+    <div class="stage"><canvas id="cv" data-h="340" aria-label="Cross-validation accuracy heatmap"></canvas><div class="cap"><span id="cvCap">Mean CV accuracy · ★ best cell · ○ current setting</span></div></div>
+    <div class="controls">
+      <button class="btn primary" id="runCV">Run grid search</button>
+      <div class="bar" style="height:10px"><i id="cvProg"></i></div>
+      <div class="note" id="cvNote">Uses the current features and kernel. A full grid takes a few seconds.</div>
+    </div>
+  </div>
+</div></section>
+
+<section id="how"><div class="wrap">
+  <h2><span class="n">03</span>How the algorithm works</h2>
+  <div class="grid">
+    <div class="card"><h3>One-vs-one</h3><p>A three-class SVM is three binary SVMs, one per pair of classes. Each predicts a winner; the class with most votes wins. A three-way tie goes to the first class, as in LIBSVM.</p></div>
+    <div class="card"><h3>SMO</h3><p>Each binary dual is solved two α at a time: pick the pair that most violates the KKT conditions, solve exactly, update the gradient. The bars above show each sub-problem's KKT gap falling towards 10⁻³.</p></div>
+    <div class="card"><h3>Kernels</h3><p>Linear: K = xᵀx′. RBF: K = exp(−γ‖x − x′‖²). Polynomial: K = (γxᵀx′ + 1)<sup>d</sup>. With standardised features, scikit-learn's <code>gamma="scale"</code> is 1 / (p · Var X) = 0.5 for p = 2.</p></div>
+    <div class="card"><h3>Support vectors</h3><p>Only points with α &gt; 0 shape the boundary. Points at α = C sit inside the margin or on the wrong side; raising C pushes the solver to fit them, at the risk of overfitting.</p></div>
+  </div>
+</div></section>
+</main>
+
+<footer><div class="wrap"><span>agri-svm-classification · MIT licence · data: <code>data/crop_disease_phenomics.csv</code></span><span><a href="https://github.com/lunganlungpg/agri-svm-classification">Source on GitHub</a></span></div></footer>
+
+<script>
+// Same rows as data/crop_disease_phenomics.csv, embedded so this page works offline and on GitHub Pages.
+const CSV = `ndvi,ndre,canopy_temp_c,chlorophyll_spad,leaf_moisture_pct,condition
+0.502,0.367,27.8,30.9,70.5,Nutrient_Deficiency
+0.775,0.585,26.1,52.0,80.0,Healthy
+0.347,0.234,30.5,20.2,63.4,Fungal_Blight
+0.452,0.326,28.1,27.7,58.4,Fungal_Blight
+0.746,0.55,25.4,57.4,79.4,Healthy
+0.415,0.262,29.0,25.7,47.1,Fungal_Blight
+0.758,0.596,24.0,49.3,83.6,Healthy
+0.768,0.594,24.8,52.4,80.8,Healthy
+0.336,0.192,30.9,17.7,59.4,Fungal_Blight
+0.601,0.385,26.0,31.7,75.3,Nutrient_Deficiency
+0.839,0.582,23.7,44.8,84.6,Healthy
+0.421,0.233,28.9,30.5,59.1,Fungal_Blight
+0.562,0.374,25.2,30.1,76.7,Nutrient_Deficiency
+0.439,0.26,25.2,28.6,54.5,Fungal_Blight
+0.81,0.576,23.7,55.9,83.1,Healthy
+0.541,0.381,26.1,30.0,77.6,Nutrient_Deficiency
+0.604,0.366,25.0,31.9,68.2,Nutrient_Deficiency
+0.453,0.267,30.3,24.5,57.5,Fungal_Blight
+0.591,0.41,26.5,34.3,75.2,Nutrient_Deficiency
+0.356,0.23,30.5,28.9,56.4,Fungal_Blight
+0.54,0.325,26.0,34.4,77.5,Nutrient_Deficiency
+0.545,0.449,26.5,35.4,77.2,Nutrient_Deficiency
+0.373,0.28,28.7,19.8,56.8,Fungal_Blight
+0.738,0.557,24.5,58.4,79.3,Healthy
+0.445,0.282,30.9,21.0,52.7,Fungal_Blight
+0.554,0.364,24.4,34.3,74.6,Nutrient_Deficiency
+0.574,0.357,26.2,34.6,70.3,Nutrient_Deficiency
+0.34,0.21,30.7,25.7,53.8,Fungal_Blight
+0.784,0.573,23.3,52.5,80.5,Healthy
+0.843,0.513,25.3,54.5,82.8,Healthy
+0.411,0.277,29.8,22.5,67.5,Fungal_Blight
+0.802,0.535,24.9,49.3,84.6,Healthy
+0.419,0.196,29.6,22.0,54.2,Fungal_Blight
+0.583,0.362,26.5,31.3,71.8,Nutrient_Deficiency
+0.879,0.53,24.3,56.8,83.0,Healthy
+0.788,0.57,24.1,56.3,84.3,Healthy
+0.783,0.502,21.3,44.6,77.8,Healthy
+0.469,0.273,28.9,22.5,58.6,Fungal_Blight
+0.764,0.541,25.5,50.1,84.5,Healthy
+0.784,0.567,24.5,51.8,82.1,Healthy
+0.551,0.385,26.2,33.6,73.0,Nutrient_Deficiency
+0.756,0.558,25.9,48.9,82.8,Healthy
+0.335,0.252,28.6,28.3,59.2,Fungal_Blight
+0.79,0.529,23.8,50.1,84.5,Healthy
+0.584,0.386,26.0,33.9,73.8,Nutrient_Deficiency
+0.553,0.35,24.4,32.2,71.9,Nutrient_Deficiency
+0.817,0.575,23.8,49.4,82.1,Healthy
+0.771,0.616,24.2,50.6,77.7,Healthy
+0.751,0.562,22.5,54.2,76.6,Healthy
+0.41,0.225,31.5,15.5,50.5,Fungal_Blight
+0.422,0.239,27.2,24.5,55.3,Fungal_Blight
+0.588,0.35,26.3,30.7,75.9,Nutrient_Deficiency
+0.602,0.353,25.7,36.1,77.0,Nutrient_Deficiency
+0.784,0.552,24.8,46.0,83.2,Healthy
+0.47,0.327,29.0,22.6,59.0,Fungal_Blight
+0.359,0.201,28.6,20.8,61.1,Fungal_Blight
+0.841,0.508,25.4,53.4,82.6,Healthy
+0.779,0.489,24.5,54.0,81.2,Healthy
+0.783,0.523,25.2,57.7,80.5,Healthy
+0.381,0.288,29.5,22.1,53.3,Fungal_Blight
+0.732,0.564,25.1,55.4,86.3,Healthy
+0.762,0.575,24.3,48.3,77.1,Healthy
+0.638,0.367,27.9,33.2,75.0,Nutrient_Deficiency
+0.768,0.555,24.2,47.2,80.7,Healthy
+0.779,0.556,25.3,51.1,85.5,Healthy
+0.748,0.509,23.5,47.4,85.6,Healthy
+0.383,0.26,31.3,28.0,63.4,Fungal_Blight
+0.644,0.381,26.0,35.1,72.9,Nutrient_Deficiency
+0.425,0.214,28.5,25.4,54.3,Fungal_Blight
+0.767,0.57,23.8,53.8,81.3,Healthy
+0.627,0.381,25.3,32.7,77.4,Nutrient_Deficiency
+0.668,0.4,26.0,27.6,81.9,Nutrient_Deficiency
+0.327,0.205,31.0,23.0,67.2,Fungal_Blight
+0.475,0.242,29.9,24.7,54.9,Fungal_Blight
+0.575,0.352,26.2,33.4,69.3,Nutrient_Deficiency
+0.813,0.562,24.5,52.3,80.8,Healthy
+0.51,0.348,25.7,30.6,79.7,Nutrient_Deficiency
+0.432,0.288,27.8,32.3,66.1,Fungal_Blight
+0.739,0.527,25.8,55.1,78.9,Healthy
+0.777,0.564,25.8,48.6,83.7,Healthy
+0.594,0.392,25.1,34.5,76.5,Nutrient_Deficiency
+0.811,0.533,23.8,52.0,78.8,Healthy
+0.563,0.388,26.1,33.2,71.8,Nutrient_Deficiency
+0.572,0.351,24.3,31.3,77.0,Nutrient_Deficiency
+0.477,0.269,27.9,25.8,50.0,Fungal_Blight
+0.493,0.225,29.1,22.7,60.6,Fungal_Blight
+0.525,0.409,27.1,29.9,75.6,Nutrient_Deficiency
+0.516,0.354,25.8,30.3,74.7,Nutrient_Deficiency
+0.777,0.57,24.3,50.0,79.4,Healthy
+0.347,0.232,32.0,36.8,49.9,Fungal_Blight
+0.761,0.569,23.7,59.2,84.5,Healthy
+0.772,0.614,24.5,57.8,85.1,Healthy
+0.37,0.224,31.0,21.1,60.6,Fungal_Blight
+0.703,0.528,24.8,51.0,82.2,Healthy
+0.626,0.382,26.1,33.6,70.5,Nutrient_Deficiency
+0.665,0.372,26.1,33.0,70.6,Nutrient_Deficiency
+0.793,0.54,23.8,52.6,81.4,Healthy
+0.554,0.358,25.4,28.5,70.4,Nutrient_Deficiency
+0.758,0.558,24.2,49.3,80.0,Healthy
+0.763,0.494,24.7,52.1,80.8,Healthy
+0.559,0.186,31.3,20.2,57.3,Fungal_Blight
+0.585,0.412,25.9,33.3,74.1,Nutrient_Deficiency
+0.616,0.418,27.5,36.4,76.1,Nutrient_Deficiency
+0.616,0.409,26.3,24.7,67.0,Nutrient_Deficiency
+0.497,0.459,27.8,31.2,75.3,Nutrient_Deficiency
+0.61,0.424,24.6,28.6,77.3,Nutrient_Deficiency
+0.341,0.251,29.7,22.7,54.2,Fungal_Blight
+0.402,0.246,30.0,25.9,58.6,Fungal_Blight
+0.583,0.333,26.5,32.6,77.4,Nutrient_Deficiency
+0.412,0.181,30.0,26.8,56.8,Fungal_Blight
+0.577,0.433,25.4,33.9,71.4,Nutrient_Deficiency
+0.561,0.342,27.5,33.9,69.4,Nutrient_Deficiency
+0.724,0.513,25.3,49.2,77.9,Healthy
+0.408,0.263,28.7,29.5,56.7,Fungal_Blight
+0.7,0.516,24.4,51.8,80.7,Healthy
+0.505,0.377,26.9,30.1,70.0,Nutrient_Deficiency
+0.744,0.574,24.9,59.7,79.4,Healthy
+0.425,0.22,28.4,18.2,57.2,Fungal_Blight
+0.774,0.536,24.0,51.6,82.5,Healthy
+0.454,0.181,28.0,24.1,61.5,Fungal_Blight
+0.826,0.53,24.8,62.8,80.7,Healthy
+0.854,0.56,23.1,53.7,81.8,Healthy
+0.788,0.606,24.7,46.0,83.5,Healthy
+0.559,0.412,25.0,30.0,75.7,Nutrient_Deficiency
+0.562,0.41,26.4,36.5,74.8,Nutrient_Deficiency
+0.354,0.321,28.2,21.4,54.7,Fungal_Blight
+0.414,0.277,27.0,22.8,51.4,Fungal_Blight
+0.345,0.301,29.6,27.2,60.9,Fungal_Blight
+0.668,0.364,25.0,35.5,73.2,Nutrient_Deficiency
+0.819,0.632,25.1,52.2,80.3,Healthy
+0.779,0.556,26.0,43.9,80.6,Healthy
+0.452,0.198,28.4,29.2,58.4,Fungal_Blight
+0.843,0.52,24.0,52.8,80.1,Healthy
+0.439,0.24,27.5,28.6,60.4,Fungal_Blight
+0.403,0.251,28.5,29.3,57.8,Fungal_Blight
+0.761,0.503,23.2,52.1,82.0,Healthy
+0.566,0.359,27.8,33.2,70.0,Nutrient_Deficiency
+0.748,0.502,24.0,52.7,88.8,Healthy
+0.794,0.567,25.1,51.9,88.2,Healthy
+0.579,0.373,26.0,30.5,69.7,Nutrient_Deficiency
+0.577,0.374,26.3,34.6,78.8,Nutrient_Deficiency
+0.578,0.391,25.8,31.9,73.5,Nutrient_Deficiency
+0.553,0.398,27.2,38.4,74.4,Nutrient_Deficiency
+0.427,0.237,29.5,14.3,53.5,Fungal_Blight
+0.541,0.412,26.1,36.7,77.5,Nutrient_Deficiency
+0.752,0.579,24.6,48.5,83.0,Healthy
+0.754,0.505,24.3,45.8,80.2,Healthy
+0.428,0.242,30.1,23.9,60.0,Fungal_Blight
+0.792,0.527,23.7,51.6,82.7,Healthy
+0.647,0.381,27.8,31.9,73.5,Nutrient_Deficiency
+0.372,0.217,28.1,14.5,55.3,Fungal_Blight
+0.79,0.543,24.2,48.4,84.3,Healthy
+0.524,0.379,26.5,28.3,71.6,Nutrient_Deficiency
+0.794,0.525,25.0,55.7,83.1,Healthy
+0.723,0.556,23.5,50.2,83.7,Healthy
+0.702,0.564,23.9,56.7,79.1,Healthy
+0.66,0.396,25.1,32.0,77.9,Nutrient_Deficiency
+0.623,0.34,24.6,32.6,72.9,Nutrient_Deficiency
+0.82,0.548,23.9,54.4,81.4,Healthy
+0.436,0.301,27.6,20.0,55.9,Fungal_Blight
+0.48,0.283,31.7,23.5,57.6,Fungal_Blight
+0.374,0.203,26.7,30.5,62.0,Fungal_Blight
+0.568,0.361,26.4,35.1,73.8,Nutrient_Deficiency
+0.674,0.374,26.3,36.3,75.5,Nutrient_Deficiency
+0.531,0.386,26.1,36.5,76.1,Nutrient_Deficiency
+0.52,0.213,32.1,25.2,52.7,Fungal_Blight
+0.817,0.565,25.7,53.3,75.9,Healthy
+0.365,0.216,29.2,21.3,63.8,Fungal_Blight
+0.581,0.358,25.6,30.0,78.2,Nutrient_Deficiency
+0.43,0.27,29.0,31.5,53.4,Fungal_Blight
+0.567,0.399,27.0,38.2,79.6,Nutrient_Deficiency
+0.444,0.201,30.1,25.7,62.8,Fungal_Blight
+0.495,0.227,26.7,23.9,67.7,Fungal_Blight
+0.38,0.215,30.3,17.5,53.0,Fungal_Blight
+0.553,0.34,25.4,30.3,78.8,Nutrient_Deficiency
+0.474,0.3,32.8,18.6,51.3,Fungal_Blight
+0.655,0.357,25.2,27.7,73.3,Nutrient_Deficiency
+0.727,0.514,24.6,51.6,82.3,Healthy
+0.761,0.552,25.4,53.7,86.4,Healthy
+0.578,0.379,25.7,35.0,68.4,Nutrient_Deficiency
+0.38,0.262,29.2,29.3,51.0,Fungal_Blight
+0.782,0.551,25.4,46.7,83.4,Healthy
+0.573,0.399,24.9,33.3,76.5,Nutrient_Deficiency
+0.6,0.357,27.4,28.2,75.1,Nutrient_Deficiency
+0.51,0.369,25.7,26.8,68.5,Nutrient_Deficiency
+0.733,0.556,24.2,53.1,79.1,Healthy
+0.42,0.258,29.7,24.8,54.9,Fungal_Blight
+0.422,0.322,27.8,20.0,56.5,Fungal_Blight
+0.338,0.168,28.3,12.3,57.4,Fungal_Blight
+0.31,0.183,31.8,23.3,68.9,Fungal_Blight
+0.568,0.414,26.6,34.1,79.7,Nutrient_Deficiency
+0.458,0.257,28.9,19.9,61.2,Fungal_Blight
+0.422,0.161,28.3,22.9,63.9,Fungal_Blight
+0.529,0.352,25.8,29.0,74.5,Nutrient_Deficiency
+0.38,0.234,30.0,26.1,59.0,Fungal_Blight
+0.806,0.592,25.0,51.6,77.2,Healthy
+0.792,0.569,23.5,51.1,80.5,Healthy
+0.423,0.138,31.5,24.7,61.4,Fungal_Blight
+0.554,0.383,25.9,35.2,69.1,Nutrient_Deficiency
+0.525,0.264,29.2,21.9,56.7,Fungal_Blight
+0.618,0.389,25.7,33.9,72.8,Nutrient_Deficiency
+0.387,0.256,29.8,32.2,59.0,Fungal_Blight
+0.423,0.243,29.8,26.9,52.1,Fungal_Blight
+0.485,0.258,27.6,25.9,44.5,Fungal_Blight
+0.518,0.39,28.5,37.4,74.8,Nutrient_Deficiency
+0.675,0.555,25.8,57.3,83.0,Healthy
+0.47,0.308,32.8,17.7,56.3,Fungal_Blight
+0.768,0.559,24.6,50.0,79.5,Healthy
+0.759,0.582,26.6,51.7,81.0,Healthy
+0.378,0.216,30.6,22.3,62.8,Fungal_Blight
+0.787,0.518,23.1,54.7,79.5,Healthy
+0.44,0.233,28.4,22.8,56.9,Fungal_Blight
+0.571,0.412,25.2,30.9,70.1,Nutrient_Deficiency
+0.524,0.329,27.1,30.0,74.2,Nutrient_Deficiency
+0.544,0.397,26.0,37.2,73.4,Nutrient_Deficiency
+0.494,0.21,31.3,27.4,63.0,Fungal_Blight
+0.721,0.579,26.6,50.4,79.7,Healthy
+0.57,0.262,26.7,25.3,66.5,Fungal_Blight
+0.834,0.571,24.6,56.8,79.6,Healthy
+0.478,0.185,27.5,20.7,57.3,Fungal_Blight
+0.76,0.522,23.3,54.3,80.8,Healthy
+0.567,0.405,24.3,32.1,70.2,Nutrient_Deficiency
+0.794,0.537,24.3,47.9,82.3,Healthy
+0.515,0.401,27.1,33.7,77.7,Nutrient_Deficiency
+0.79,0.518,26.6,57.1,82.2,Healthy
+0.731,0.529,25.0,50.4,84.3,Healthy
+0.756,0.566,24.1,55.3,82.1,Healthy
+0.672,0.401,26.7,36.0,75.1,Nutrient_Deficiency
+0.674,0.361,27.5,29.1,81.3,Nutrient_Deficiency
+0.495,0.352,25.6,32.6,73.3,Nutrient_Deficiency
+0.476,0.367,25.7,30.6,75.9,Nutrient_Deficiency
+0.632,0.422,26.8,23.5,78.9,Nutrient_Deficiency
+0.577,0.351,25.2,30.0,73.9,Nutrient_Deficiency
+0.434,0.222,27.1,25.3,59.8,Fungal_Blight
+0.765,0.526,24.0,48.1,77.0,Healthy
+0.494,0.299,31.4,23.3,62.0,Fungal_Blight
+0.721,0.573,24.4,49.2,75.4,Healthy
+0.518,0.136,30.1,20.0,57.5,Fungal_Blight
+0.59,0.378,27.1,31.0,76.1,Nutrient_Deficiency
+0.519,0.367,27.1,31.5,77.6,Nutrient_Deficiency
+0.648,0.402,26.2,34.1,81.3,Nutrient_Deficiency
+0.787,0.574,25.2,49.9,83.6,Healthy
+0.801,0.666,25.1,48.3,80.9,Healthy
+0.397,0.239,30.2,23.3,60.6,Fungal_Blight
+0.568,0.387,25.2,34.0,78.8,Nutrient_Deficiency
+0.585,0.388,24.9,30.6,74.3,Nutrient_Deficiency
+0.734,0.513,26.1,53.2,80.2,Healthy
+0.503,0.274,28.0,22.4,57.2,Fungal_Blight
+0.604,0.342,24.1,33.3,63.9,Nutrient_Deficiency
+0.378,0.202,28.5,24.3,55.7,Fungal_Blight
+0.417,0.313,30.0,28.6,66.6,Fungal_Blight
+0.771,0.568,23.3,54.4,79.7,Healthy
+0.8,0.574,23.7,53.8,81.6,Healthy
+0.462,0.287,28.9,23.7,58.4,Fungal_Blight
+0.366,0.302,30.5,29.1,60.5,Fungal_Blight
+0.45,0.3,31.4,27.9,57.1,Fungal_Blight
+0.723,0.619,23.7,58.9,83.0,Healthy
+0.516,0.427,24.1,28.1,70.6,Nutrient_Deficiency
+0.375,0.206,28.6,21.6,61.8,Fungal_Blight
+0.611,0.386,23.4,32.8,73.8,Nutrient_Deficiency
+0.636,0.363,26.4,32.6,75.5,Nutrient_Deficiency
+0.78,0.535,24.9,50.1,77.6,Healthy
+0.565,0.335,25.2,30.0,73.0,Nutrient_Deficiency
+0.773,0.524,23.9,58.1,78.6,Healthy
+0.822,0.607,25.1,51.5,82.1,Healthy
+0.779,0.53,25.7,47.4,81.3,Healthy
+0.616,0.408,27.0,37.1,65.3,Nutrient_Deficiency
+0.428,0.198,30.9,24.1,66.2,Fungal_Blight
+0.795,0.51,23.1,58.6,79.4,Healthy
+0.385,0.245,31.6,21.4,61.7,Fungal_Blight
+0.591,0.34,25.5,31.9,74.4,Nutrient_Deficiency
+0.349,0.246,29.0,24.8,59.8,Fungal_Blight
+0.567,0.457,25.3,32.2,76.2,Nutrient_Deficiency
+0.411,0.261,30.0,29.6,61.7,Fungal_Blight
+0.604,0.43,25.2,27.2,77.2,Nutrient_Deficiency
+0.736,0.518,25.2,51.1,83.6,Healthy
+0.586,0.394,25.2,26.3,73.7,Nutrient_Deficiency
+0.491,0.364,25.1,31.9,73.1,Nutrient_Deficiency
+0.761,0.553,26.3,52.3,87.1,Healthy
+0.813,0.543,24.5,54.3,74.6,Healthy
+0.711,0.522,23.0,59.5,86.6,Healthy
+0.621,0.395,25.2,37.4,82.4,Nutrient_Deficiency
+0.81,0.521,24.6,46.4,77.0,Healthy
+0.448,0.229,30.9,26.2,64.7,Fungal_Blight
+0.3,0.185,28.4,27.5,57.9,Fungal_Blight
+0.596,0.388,24.7,31.9,68.1,Nutrient_Deficiency
+0.518,0.247,28.6,21.1,55.8,Fungal_Blight
+0.457,0.213,28.9,20.6,61.4,Fungal_Blight
+0.586,0.427,26.2,27.3,73.9,Nutrient_Deficiency
+0.561,0.366,26.2,27.3,76.0,Nutrient_Deficiency
+0.526,0.423,24.2,33.5,74.4,Nutrient_Deficiency
+0.354,0.227,28.5,28.7,58.6,Fungal_Blight
+0.378,0.289,31.6,19.0,55.6,Fungal_Blight
+0.418,0.252,29.1,23.0,48.6,Fungal_Blight
+0.291,0.23,27.6,34.4,60.8,Fungal_Blight
+0.553,0.231,29.8,24.3,53.1,Fungal_Blight
+0.524,0.365,24.7,30.6,82.0,Nutrient_Deficiency
+0.663,0.384,25.2,34.8,78.2,Nutrient_Deficiency
+0.768,0.525,23.3,52.2,83.7,Healthy
+0.517,0.407,26.6,35.5,73.7,Nutrient_Deficiency
+0.642,0.393,25.5,31.2,70.5,Nutrient_Deficiency
+0.549,0.247,30.1,20.8,58.9,Fungal_Blight
+0.796,0.583,24.7,51.2,82.7,Healthy
+0.804,0.56,25.3,56.5,78.4,Healthy
+0.774,0.523,24.4,57.4,79.1,Healthy
+0.709,0.527,23.9,53.8,79.3,Healthy
+0.771,0.561,24.6,53.3,82.9,Healthy
+0.616,0.371,24.1,34.7,82.5,Nutrient_Deficiency
+0.813,0.559,23.5,56.1,80.3,Healthy
+0.445,0.288,28.0,24.2,63.5,Fungal_Blight
+0.819,0.584,23.6,55.3,87.0,Healthy
+0.753,0.548,23.9,46.6,81.8,Healthy
+0.409,0.278,28.4,25.7,60.0,Fungal_Blight
+0.394,0.261,30.8,21.0,57.9,Fungal_Blight
+0.703,0.564,25.5,55.4,79.4,Healthy
+0.429,0.247,29.0,22.4,64.9,Fungal_Blight
+0.759,0.565,25.1,50.2,76.4,Healthy
+0.575,0.27,29.2,27.6,62.2,Fungal_Blight
+0.445,0.379,26.4,34.7,75.1,Nutrient_Deficiency
+0.453,0.217,28.0,20.3,61.4,Fungal_Blight
+0.702,0.411,27.4,30.7,76.6,Nutrient_Deficiency
+0.413,0.292,30.2,22.2,62.9,Fungal_Blight
+0.366,0.161,29.9,23.9,50.7,Fungal_Blight
+0.401,0.214,31.8,19.7,64.6,Fungal_Blight
+0.453,0.259,27.4,27.5,59.6,Fungal_Blight
+0.821,0.558,24.9,53.2,80.0,Healthy
+0.793,0.523,24.3,54.5,83.9,Healthy
+0.709,0.399,27.3,37.2,73.1,Nutrient_Deficiency
+0.635,0.33,28.2,28.9,71.0,Nutrient_Deficiency
+0.402,0.304,28.1,30.1,54.0,Fungal_Blight
+0.655,0.394,26.6,32.4,69.0,Nutrient_Deficiency
+0.615,0.434,27.0,30.4,75.2,Nutrient_Deficiency
+0.793,0.542,25.3,56.1,85.0,Healthy
+0.794,0.543,24.8,52.4,82.8,Healthy
+0.635,0.387,27.0,30.5,75.5,Nutrient_Deficiency
+0.377,0.231,29.5,25.2,62.4,Fungal_Blight
+0.771,0.589,24.4,49.9,87.7,Healthy
+0.401,0.245,26.6,28.1,48.8,Fungal_Blight
+0.563,0.363,28.6,36.2,77.9,Nutrient_Deficiency
+0.521,0.218,29.0,26.5,59.7,Fungal_Blight
+0.476,0.386,26.0,27.0,66.5,Nutrient_Deficiency
+0.442,0.175,29.5,23.7,56.5,Fungal_Blight
+0.437,0.228,29.7,28.7,54.6,Fungal_Blight
+0.376,0.241,29.3,24.3,58.9,Fungal_Blight
+0.635,0.338,28.0,32.1,80.7,Nutrient_Deficiency
+0.613,0.386,25.1,32.4,73.7,Nutrient_Deficiency
+0.656,0.339,24.9,25.9,74.8,Nutrient_Deficiency
+0.771,0.552,23.9,47.8,85.4,Healthy
+0.793,0.565,25.3,48.7,79.0,Healthy
+0.443,0.293,29.4,26.3,58.2,Fungal_Blight
+0.61,0.411,26.3,30.3,71.4,Nutrient_Deficiency
+0.534,0.329,26.5,36.0,72.8,Nutrient_Deficiency
+0.409,0.269,28.8,22.3,58.1,Fungal_Blight
+0.839,0.557,23.6,49.1,84.8,Healthy
+0.447,0.378,26.5,33.8,79.6,Nutrient_Deficiency
+0.842,0.576,25.6,44.9,81.5,Healthy
+0.855,0.552,23.1,54.1,80.6,Healthy
+0.387,0.193,30.9,19.7,63.5,Fungal_Blight
+0.485,0.231,30.3,27.4,59.6,Fungal_Blight
+0.766,0.571,24.7,49.6,83.9,Healthy`;
+
+// ==ALGO START==
+const Algo = (() => {
+  function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  function parseCSV(txt) {
+    const lines = txt.trim().split(/\r?\n/), head = lines[0].split(',');
+    const rows = lines.slice(1).map(l => l.split(','));
+    return { head, rows };
+  }
+  function kernelFn(kind, gamma, degree) {
+    if (kind === 'linear') return (a, b) => a[0] * b[0] + a[1] * b[1];
+    if (kind === 'poly') return (a, b) => Math.pow(gamma * (a[0] * b[0] + a[1] * b[1]) + 1, degree);
+    return (a, b) => { const dx = a[0] - b[0], dy = a[1] - b[1]; return Math.exp(-gamma * (dx * dx + dy * dy)); };
+  }
+  // Stratified split: shuffle each class with a seeded RNG, hold out `frac` of each.
+  function stratSplit(y, frac, seed) {
+    const r = rng(seed), tr = [], te = [];
+    [...new Set(y)].forEach(c => {
+      const idx = y.map((v, i) => v === c ? i : -1).filter(i => i >= 0);
+      for (let i = idx.length - 1; i > 0; i--) { const k = Math.floor(r() * (i + 1)); [idx[i], idx[k]] = [idx[k], idx[i]]; }
+      const nt = Math.round(idx.length * frac); te.push(...idx.slice(0, nt)); tr.push(...idx.slice(nt));
+    });
+    return { tr: tr.sort((a, b) => a - b), te: te.sort((a, b) => a - b) };
+  }
+  function standardise(X, idx) {
+    const p = X[0].length, mu = Array(p).fill(0), sd = Array(p).fill(0);
+    idx.forEach(i => X[i].forEach((v, j) => mu[j] += v / idx.length));
+    idx.forEach(i => X[i].forEach((v, j) => sd[j] += (v - mu[j]) ** 2 / idx.length));
+    for (let j = 0; j < p; j++) sd[j] = Math.sqrt(sd[j]) || 1;
+    return { mu, sd, apply: x => x.map((v, j) => (v - mu[j]) / sd[j]) };
+  }
+  // Binary SMO, maximal-violating-pair selection, LIBSVM update and rho rules.
+  function smoInit(X, y, K, C, tol = 1e-3) {
+    const n = X.length, Q = new Float64Array(n * n);
+    for (let i = 0; i < n; i++) for (let j = i; j < n; j++) { const v = K(X[i], X[j]); Q[i * n + j] = v; Q[j * n + i] = v; }
+    return { X, y, n, Kmat: Q, K, C, tol, alpha: new Float64Array(n), G: new Float64Array(n).fill(-1), iter: 0, gap: Infinity, done: false, pair: null };
+  }
+  function selectPair(s) {
+    const { y, alpha, G, C, n } = s; let i = -1, j = -1, m = -Infinity, M = Infinity;
+    for (let t = 0; t < n; t++) {
+      const v = -y[t] * G[t];
+      if (((y[t] === 1 && alpha[t] < C) || (y[t] === -1 && alpha[t] > 0)) && v > m) { m = v; i = t; }
+      if (((y[t] === -1 && alpha[t] < C) || (y[t] === 1 && alpha[t] > 0)) && v < M) { M = v; j = t; }
+    }
+    return { i, j, gap: m - M };
+  }
+  function smoStep(s) {
+    if (s.done) return false;
+    const { i, j, gap } = selectPair(s); s.gap = gap;
+    if (i < 0 || j < 0 || gap < s.tol) { s.done = true; s.pair = null; return false; }
+    const { y, alpha, G, Kmat, C, n } = s, ai = alpha[i], aj = alpha[j];
+    const Qij = y[i] * y[j] * Kmat[i * n + j], Qii = Kmat[i * n + i], Qjj = Kmat[j * n + j];
+    if (y[i] !== y[j]) {
+      let quad = Qii + Qjj + 2 * Qij; if (quad <= 0) quad = 1e-12;
+      const delta = (-G[i] - G[j]) / quad, diff = alpha[i] - alpha[j];
+      alpha[i] += delta; alpha[j] += delta;
+      if (diff > 0) { if (alpha[j] < 0) { alpha[j] = 0; alpha[i] = diff; } } else { if (alpha[i] < 0) { alpha[i] = 0; alpha[j] = -diff; } }
+      if (diff > 0) { if (alpha[i] > C) { alpha[i] = C; alpha[j] = C - diff; } } else { if (alpha[j] > C) { alpha[j] = C; alpha[i] = C + diff; } }
+    } else {
+      let quad = Qii + Qjj - 2 * Qij; if (quad <= 0) quad = 1e-12;
+      const delta = (G[i] - G[j]) / quad, sum = alpha[i] + alpha[j];
+      alpha[i] -= delta; alpha[j] += delta;
+      if (sum > C) { if (alpha[i] > C) { alpha[i] = C; alpha[j] = sum - C; } } else { if (alpha[j] < 0) { alpha[j] = 0; alpha[i] = sum; } }
+      if (sum > C) { if (alpha[j] > C) { alpha[j] = C; alpha[i] = sum - C; } } else { if (alpha[i] < 0) { alpha[i] = 0; alpha[j] = sum; } }
+    }
+    const di = alpha[i] - ai, dj = alpha[j] - aj;
+    for (let k = 0; k < n; k++) G[k] += y[k] * (y[i] * Kmat[k * n + i] * di + y[j] * Kmat[k * n + j] * dj);
+    s.iter++; s.pair = [i, j]; return true;
+  }
+  function rho(s) {
+    const { y, alpha, G, C, n } = s; let sum = 0, nf = 0, ub = Infinity, lb = -Infinity;
+    for (let t = 0; t < n; t++) {
+      const yG = y[t] * G[t];
+      if (alpha[t] > 1e-12 && alpha[t] < C - 1e-12) { sum += yG; nf++; }
+      else if ((alpha[t] >= C - 1e-12 && y[t] === -1) || (alpha[t] <= 1e-12 && y[t] === 1)) ub = Math.min(ub, yG);
+      else lb = Math.max(lb, yG);
+    }
+    if (nf) return sum / nf;
+    if (!isFinite(ub) || !isFinite(lb)) return isFinite(ub) ? ub : isFinite(lb) ? lb : 0;
+    return (ub + lb) / 2;
+  }
+  function decisionFn(s) {
+    const r = rho(s), sv = []; for (let t = 0; t < s.n; t++) if (s.alpha[t] > 1e-12) sv.push([s.X[t], s.alpha[t] * s.y[t]]);
+    return x => { let f = -r; for (const [xi, c] of sv) f += c * s.K(xi, x); return f; };
+  }
+  const PAIRS = [[0, 1], [0, 2], [1, 2]];
+  // One-vs-one multiclass model. For pair (a,b), class a is +1 (matches LIBSVM ordering).
+  function ovoInit(X, labels, K, C) {
+    return PAIRS.map(([a, b]) => {
+      const idx = []; labels.forEach((l, i) => { if (l === a || l === b) idx.push(i); });
+      const s = smoInit(idx.map(i => X[i]), idx.map(i => labels[i] === a ? 1 : -1), K, C); s.idx = idx; s.a = a; s.b = b; return s;
+    });
+  }
+  function ovoPredictor(subs) {
+    const fs = subs.map(decisionFn);
+    return x => {
+      const votes = [0, 0, 0], conf = [0, 0, 0], d = fs.map(f => f(x));
+      subs.forEach((s, k) => { if (d[k] > 0) votes[s.a]++; else votes[s.b]++; conf[s.a] += d[k]; conf[s.b] -= d[k]; });
+      // LIBSVM predict: most votes wins, ties go to the lower class index.
+      // score (votes + squashed confidence, as in sklearn's decision_function) only shades the map.
+      const score = votes.map((v, c) => v + conf[c] / (3 * (Math.abs(conf[c]) + 1)));
+      let best = 0; for (let c = 1; c < 3; c++) if (votes[c] > votes[best]) best = c;
+      return { cls: best, score, d };
+    };
+  }
+  function trainOvO(X, labels, K, C, maxIter = 50000) {
+    const subs = ovoInit(X, labels, K, C); subs.forEach(s => { let k = 0; while (k++ < maxIter && smoStep(s)); }); return subs;
+  }
+  function stratFolds(labels, k, seed) {
+    const r = rng(seed), fold = Array(labels.length);
+    [...new Set(labels)].forEach(c => {
+      const idx = labels.map((v, i) => v === c ? i : -1).filter(i => i >= 0);
+      for (let i = idx.length - 1; i > 0; i--) { const q = Math.floor(r() * (i + 1)); [idx[i], idx[q]] = [idx[q], idx[i]]; }
+      idx.forEach((i, p) => fold[i] = p % k);
+    });
+    return fold;
+  }
+  return { rng, parseCSV, kernelFn, stratSplit, standardise, smoInit, smoStep, selectPair, rho, decisionFn, ovoInit, ovoPredictor, trainOvO, stratFolds, PAIRS };
+})();
+// ==ALGO END==
+
+(() => {
+  const $ = id => document.getElementById(id);
+  const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  const hexRgb = h => { h = h.replace('#', ''); const n = parseInt(h, 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+  function fit(cv) { const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = Math.min(+cv.dataset.h, cv.dataset.ratio ? w * +cv.dataset.ratio : Infinity); cv.style.height = h + 'px'; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); return { ctx, w, h }; }
+  const root = document.documentElement;
+  try { const t = localStorage.getItem('svm-viz-theme'); if (t) root.dataset.theme = t; } catch (e) {}
+  $('theme').onclick = () => { const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; root.dataset.theme = dark ? 'light' : 'dark'; try { localStorage.setItem('svm-viz-theme', root.dataset.theme); } catch (e) {} redrawAll(); };
+  function segment(id, cb) { const el = $(id); el.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; el.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); cb(b.dataset.v); }); }
+
+  const { head, rows } = Algo.parseCSV(CSV);
+  const CLASSES = ['Healthy', 'Nutrient_Deficiency', 'Fungal_Blight'], SHORT = ['H', 'ND', 'FB'];
+  const FEATS = head.slice(0, 5), NICE = { ndvi: 'NDVI', ndre: 'NDRE', canopy_temp_c: 'Canopy temp (°C)', chlorophyll_spad: 'Chlorophyll (SPAD)', leaf_moisture_pct: 'Leaf moisture (%)' };
+  const RAW = rows.map(r => r.slice(0, 5).map(Number)), LAB = rows.map(r => CLASSES.indexOf(r[5]));
+  FEATS.forEach((f, i) => { $('fx').add(new Option(NICE[f] || f, i)); $('fy').add(new Option(NICE[f] || f, i)); });
+  $('fx').value = 0; $('fy').value = 2;
+
+  const st = { kernel: 'rbf', focus: -1, seed: 42, playing: true, subs: null, split: null, Xtr: null, Xte: null, ytr: null, yte: null, view: null };
+  const speeds = [1, 2, 4, 8, 20, 60, 200];
+  const C = () => 10 ** +$('cC').value, G = () => 10 ** +$('gam').value, fmt = v => v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v >= 1 ? v.toFixed(2) : v.toPrecision(2);
+
+  function prepare() {
+    const fx = +$('fx').value, fy = +$('fy').value;
+    st.split = Algo.stratSplit(LAB, 0.2, st.seed);
+    const X2 = RAW.map(r => [r[fx], r[fy]]), sc = Algo.standardise(X2, st.split.tr);
+    st.Xtr = st.split.tr.map(i => sc.apply(X2[i])); st.ytr = st.split.tr.map(i => LAB[i]);
+    st.Xte = st.split.te.map(i => sc.apply(X2[i])); st.yte = st.split.te.map(i => LAB[i]);
+    const all = st.Xtr.concat(st.Xte), xs = all.map(p => p[0]), ys = all.map(p => p[1]);
+    st.view = { x0: Math.min(...xs) - 0.5, x1: Math.max(...xs) + 0.5, y0: Math.min(...ys) - 0.5, y1: Math.max(...ys) + 0.5 };
+    st.labels = [NICE[FEATS[fx]], NICE[FEATS[fy]]];
+  }
+  function restart() {
+    $('cO').textContent = fmt(C()); $('gO').textContent = fmt(G()); $('dO').textContent = $('deg').value; $('spdO').textContent = speeds[+$('spd').value] + '/frame';
+    $('gWrap').hidden = st.kernel === 'linear'; $('dWrap').hidden = st.kernel !== 'poly';
+    st.subs = Algo.ovoInit(st.Xtr, st.ytr, Algo.kernelFn(st.kernel, G(), +$('deg').value), C());
+    redrawAll(); markCV();
+  }
+  function full() { prepare(); restart(); }
+
+  function draw() {
+    const cv = $('map'), { ctx, w, h } = fit(cv), v = st.view, pl = 40, pb = 34, W = w - pl - 6, H = h - pb - 6;
+    const sx = W / (v.x1 - v.x0), sy = H / (v.y1 - v.y0), toS = p => [pl + (p[0] - v.x0) * sx, 6 + H - (p[1] - v.y0) * sy];
+    const pred = Algo.ovoPredictor(st.subs), cols = [css('--c0'), css('--c1'), css('--c2')], rgb = cols.map(hexRgb), bg = hexRgb(css('--surface'));
+    const res = 5, gw = Math.ceil(W / res) + 1, gh = Math.ceil(H / res) + 1, img = ctx.createImageData(gw, gh), F = new Float64Array(gw * gh);
+    const focus = st.focus, fs = focus >= 0 ? Algo.decisionFn(st.subs[focus]) : null;
+    for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
+      const x = [v.x0 + gx * res / sx, v.y1 - gy * res / sy], k = gy * gw + gx; let c, a;
+      if (fs) { const f = fs(x); F[k] = f; const s = st.subs[focus]; c = rgb[f > 0 ? s.a : s.b]; a = 0.07 + 0.38 * Math.abs(Math.tanh(f)); }
+      else { const p = pred(x); c = rgb[p.cls]; a = 0.12 + 0.3 * Math.min(1, (p.score[p.cls] - Math.max(...p.score.filter((_, i) => i !== p.cls)))); }
+      for (let q = 0; q < 3; q++) img.data[4 * k + q] = bg[q] + (c[q] - bg[q]) * a; img.data[4 * k + 3] = 255;
+    }
+    const off = document.createElement('canvas'); off.width = gw; off.height = gh; off.getContext('2d').putImageData(img, 0, 0);
+    ctx.imageSmoothingEnabled = true; ctx.drawImage(off, pl, 6, gw * res, gh * res);
+    ctx.save(); ctx.beginPath(); ctx.rect(pl, 6, W, H); ctx.clip(); ctx.translate(pl, 6);
+    if (fs) { contour(ctx, F, gw, gh, res, 0, css('--text'), [], 2); contour(ctx, F, gw, gh, res, 1, css('--text'), [5, 4], 1.1); contour(ctx, F, gw, gh, res, -1, css('--text'), [5, 4], 1.1); }
+    else st.subs.forEach(s => { const f = Algo.decisionFn(s), Fk = new Float64Array(gw * gh); for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) Fk[gy * gw + gx] = f([v.x0 + gx * res / sx, v.y1 - gy * res / sy]); contour(ctx, Fk, gw, gh, res, 0, css('--muted'), [3, 3], 1); });
+    ctx.restore();
+    // axes
+    ctx.strokeStyle = css('--border'); ctx.strokeRect(pl + .5, 6.5, W, H); ctx.fillStyle = css('--muted'); ctx.font = '11px Inter,sans-serif';
+    for (let t = Math.ceil(v.x0); t <= v.x1; t++) { const [px] = toS([t, 0]); ctx.fillText(t, px - 3, 6 + H + 14); }
+    for (let t = Math.ceil(v.y0); t <= v.y1; t++) { const [, py] = toS([0, t]); ctx.fillText(t, pl - 16, py + 4); }
+    ctx.fillText(st.labels[0] + ' (z-score)', pl + W / 2 - 50, h - 4);
+    ctx.save(); ctx.translate(11, 6 + H / 2 + 50); ctx.rotate(-Math.PI / 2); ctx.fillText(st.labels[1] + ' (z-score)', 0, 0); ctx.restore();
+    // support vector rings
+    const subsShown = focus >= 0 ? [st.subs[focus]] : st.subs, ringA = new Map();
+    subsShown.forEach(s => s.idx.forEach((gi, t) => { if (s.alpha[t] > 1e-9) { const prev = ringA.get(gi) || [0, false]; ringA.set(gi, [Math.max(prev[0], s.alpha[t] / s.C), prev[1] || s.alpha[t] >= s.C - 1e-9]); } }));
+    const inFocus = i => focus < 0 || st.ytr[i] === st.subs[focus].a || st.ytr[i] === st.subs[focus].b;
+    st.Xte.forEach((p, i) => { const [px, py] = toS(p); ctx.globalAlpha = focus < 0 || st.yte[i] === st.subs[focus].a || st.yte[i] === st.subs[focus].b ? 1 : 0.15; ctx.beginPath(); ctx.arc(px, py, 4, 0, 7); ctx.strokeStyle = cols[st.yte[i]]; ctx.lineWidth = 1.8; ctx.stroke(); });
+    st.Xtr.forEach((p, i) => {
+      const [px, py] = toS(p); ctx.globalAlpha = inFocus(i) ? 1 : 0.15;
+      const r = ringA.get(i); if (r) { ctx.beginPath(); ctx.arc(px, py, 6.5 + 4 * Math.sqrt(r[0]), 0, 7); ctx.strokeStyle = css('--text'); ctx.lineWidth = 1.1; ctx.setLineDash(r[1] ? [2, 2] : []); ctx.stroke(); ctx.setLineDash([]); }
+      ctx.beginPath(); ctx.arc(px, py, 3.6, 0, 7); ctx.fillStyle = cols[st.ytr[i]]; ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+    subsShown.forEach(s => { if (!s.pair) return; const a = toS(s.X[s.pair[0]]), b = toS(s.X[s.pair[1]]); ctx.strokeStyle = css('--text'); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.stroke(); });
+  }
+  function contour(ctx, F, gw, gh, res, lev, col, dash, lw) {
+    ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.setLineDash(dash); ctx.beginPath(); const lerp = (a, b) => (lev - a) / (b - a);
+    for (let y = 0; y < gh - 1; y++) for (let x = 0; x < gw - 1; x++) {
+      const a = F[y * gw + x], b = F[y * gw + x + 1], c = F[(y + 1) * gw + x + 1], d = F[(y + 1) * gw + x];
+      const id = (a > lev ? 8 : 0) | (b > lev ? 4 : 0) | (c > lev ? 2 : 0) | (d > lev ? 1 : 0); if (id === 0 || id === 15) continue;
+      const T = [(x + lerp(a, b)) * res, y * res], R = [(x + 1) * res, (y + lerp(b, c)) * res], B = [(x + lerp(d, c)) * res, (y + 1) * res], L = [x * res, (y + lerp(a, d)) * res], sg = (p, q) => { ctx.moveTo(...p); ctx.lineTo(...q); };
+      switch (id) { case 1: case 14: sg(L, B); break; case 2: case 13: sg(B, R); break; case 3: case 12: sg(L, R); break; case 4: case 11: sg(T, R); break; case 6: case 9: sg(T, B); break; case 7: case 8: sg(L, T); break; case 5: sg(L, T); sg(B, R); break; case 10: sg(T, R); sg(L, B); break; }
+    }
+    ctx.stroke(); ctx.setLineDash([]);
+  }
+  function drawAlpha() {
+    const cv = $('alpha'), { ctx, w, h } = fit(cv), subs = st.focus >= 0 ? [st.subs[st.focus]] : st.subs, gap = 10, cols = [css('--c0'), css('--c1'), css('--c2')];
+    const segW = (w - gap * (subs.length - 1)) / subs.length;
+    subs.forEach((s, k) => {
+      const x0 = k * (segW + gap), top = 16, H = h - top - 4, amax = s.C;
+      ctx.fillStyle = css('--muted'); ctx.font = '600 11px Inter,sans-serif'; ctx.fillText(`${SHORT[s.a]} vs ${SHORT[s.b]}`, x0 + 2, 11);
+      ctx.strokeStyle = css('--border'); ctx.strokeRect(x0 + .5, top + .5, segW - 1, H - 1);
+      ctx.setLineDash([4, 3]); ctx.strokeStyle = css('--muted'); ctx.beginPath(); ctx.moveTo(x0, top + 2); ctx.lineTo(x0 + segW, top + 2); ctx.stroke(); ctx.setLineDash([]);
+      const bw = (segW - 4) / s.n;
+      for (let t = 0; t < s.n; t++) { const a = s.alpha[t]; if (a <= 1e-12) continue; const bh = (H - 4) * a / amax; ctx.fillStyle = cols[s.y[t] === 1 ? s.a : s.b]; ctx.fillRect(x0 + 2 + t * bw, top + H - 2 - bh, Math.max(1, bw - .3), bh); }
+      if (s.pair) s.pair.forEach(t => { ctx.fillStyle = css('--text'); ctx.fillRect(x0 + 2 + t * bw, top + H - 2, Math.max(1.5, bw), 2); });
+    });
+  }
+  function stats() {
+    const pred = Algo.ovoPredictor(st.subs); let it = 0, sv = new Set();
+    st.subs.forEach(s => { it += s.iter; s.idx.forEach((gi, t) => { if (s.alpha[t] > 1e-9) sv.add(gi); }); });
+    const acc = (X, y) => { let ok = 0; X.forEach((x, i) => { if (pred(x).cls === y[i]) ok++; }); return ok / X.length; };
+    $('sIt').textContent = it; $('sSV').textContent = `${sv.size} / ${st.Xtr.length}`;
+    const tr = acc(st.Xtr, st.ytr), te = acc(st.Xte, st.yte); $('sTr').textContent = (100 * tr).toFixed(1) + '%'; $('sTe').textContent = (100 * te).toFixed(1) + '%';
+    const M = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]; st.Xte.forEach((x, i) => M[st.yte[i]][pred(x).cls]++);
+    const acc2 = hexRgb(css('--accent')), bg = hexRgb(css('--surface'));
+    $('cm').innerHTML = `<tr><th>test: true ↓ / pred →</th>${SHORT.map(s => `<th>${s}</th>`).join('')}</tr>` + M.map((r, i) => `<tr><th>${SHORT[i]}</th>${r.map((v, j) => { const tot = r.reduce((a, b) => a + b, 0) || 1, a = v / tot * (i === j ? 0.55 : 0.9); const c = i === j ? acc2 : hexRgb(css('--bad')); return `<td style="background:rgb(${bg.map((b, q) => Math.round(b + (c[q] - b) * a))})">${v}</td>`; }).join('')}</tr>`).join('');
+    $('gaps').innerHTML = st.subs.map((s, k) => { const g = s.iter ? s.gap : Algo.selectPair(s).gap, p = s.done ? 100 : Math.max(0, Math.min(100, 100 * (1 - (Math.log10(Math.max(g, 1e-3)) + 3) / 4))); return `<div class="g"><span>${SHORT[s.a]} vs ${SHORT[s.b]}${s.done ? ' ✓' : ''}</span><div class="bar"><i style="width:${p}%"></i></div><span class="mono">${isFinite(g) ? g.toExponential(1) : '–'}</span></div>`; }).join('');
+    const done = st.subs.every(s => s.done), gap = Math.abs(tr - te);
+    $('note').innerHTML = done
+      ? `<span class="status good">All three SVMs converged.</span> ${gap > 0.08 ? `<span class="status warn">Train accuracy beats test by ${(100 * gap).toFixed(0)} points: the boundary is overfitting. Lower C or γ.</span>` : 'Train and test accuracy are close, so this setting generalises well.'}`
+      : `Training… each frame runs ${speeds[+$('spd').value]} SMO steps per sub-problem. The black line joins the pair being optimised.`;
+    $('play').textContent = done ? 'Done' : st.playing ? 'Pause' : 'Play';
+  }
+  function redrawAll() { if (!st.subs) return; draw(); drawAlpha(); stats(); drawCV(); }
+  function tick() {
+    if (st.playing && st.subs && !st.subs.every(s => s.done)) { const k = speeds[+$('spd').value]; st.subs.forEach(s => { for (let q = 0; q < k; q++) if (!Algo.smoStep(s)) break; }); draw(); drawAlpha(); stats(); }
+    requestAnimationFrame(tick);
+  }
+  segment('kSeg', v => { st.kernel = v; restart(); resetCV(); });
+  segment('fSeg', v => { st.focus = +v; draw(); drawAlpha(); });
+  ['fx', 'fy'].forEach(id => $(id).addEventListener('change', () => { full(); resetCV(); }));
+  ['cC', 'gam', 'deg'].forEach(id => $(id).addEventListener('input', () => { st.playing = true; restart(); if (id === 'deg') resetCV(); }));
+  $('spd').addEventListener('input', () => { $('spdO').textContent = speeds[+$('spd').value] + '/frame'; });
+  $('play').onclick = () => { if (st.subs.every(s => s.done)) return; st.playing = !st.playing; stats(); };
+  $('step').onclick = () => { st.playing = false; st.subs.forEach(s => Algo.smoStep(s)); draw(); drawAlpha(); stats(); };
+  $('finish').onclick = () => { st.subs.forEach(s => { let k = 0; while (k++ < 200000 && Algo.smoStep(s)); }); draw(); drawAlpha(); stats(); };
+  $('split').onclick = () => { st.seed = (st.seed * 48271) % 2147483647; st.playing = true; full(); resetCV(); };
+
+  // ---------- grid search ----------
+  const CG = [-2, -1, 0, 1, 2, 3], GG = [-2, -1, 0, 1, 2];
+  let cvRes = null, cvJob = 0;
+  function resetCV() { cvJob++; cvRes = null; $('cvProg').style.width = '0'; $('runCV').disabled = false; $('cvNote').textContent = 'Uses the current features and kernel. A full grid takes a few seconds.'; drawCV(); }
+  function markCV() { drawCV(); }
+  $('runCV').onclick = () => {
+    const job = ++cvJob, K = 5, folds = Algo.stratFolds(st.ytr, K, 7), gs = st.kernel === 'linear' ? [0] : GG, cells = [];
+    CG.forEach(c => gs.forEach(g => cells.push([c, g])));
+    cvRes = { gs, acc: new Map() }; $('runCV').disabled = true; let k = 0; const t0 = performance.now();
+    const work = () => {
+      if (job !== cvJob) return;
+      const [c, g] = cells[k], kern = Algo.kernelFn(st.kernel, 10 ** g, +$('deg').value); let ok = 0;
+      for (let f = 0; f < K; f++) {
+        const tri = [], vai = []; folds.forEach((fo, i) => (fo === f ? vai : tri).push(i));
+        const subs = Algo.trainOvO(tri.map(i => st.Xtr[i]), tri.map(i => st.ytr[i]), kern, 10 ** c, 20000), pred = Algo.ovoPredictor(subs);
+        vai.forEach(i => { if (pred(st.Xtr[i]).cls === st.ytr[i]) ok++; });
+      }
+      cvRes.acc.set(c + ',' + g, ok / st.ytr.length); k++;
+      $('cvProg').style.width = (100 * k / cells.length) + '%'; drawCV();
+      if (k < cells.length) setTimeout(work, 0);
+      else {
+        let best = null; cvRes.acc.forEach((v, key) => { if (!best || v > best[1]) best = [key, v]; });
+        const [bc, bg] = best[0].split(',').map(Number); cvRes.best = [bc, bg];
+        $('cvNote').innerHTML = `Best mean CV accuracy <b>${(100 * best[1]).toFixed(1)}%</b> at C = ${fmt(10 ** bc)}${st.kernel === 'linear' ? '' : `, γ = ${fmt(10 ** bg)}`} (${((performance.now() - t0) / 1000).toFixed(1)} s, ${cells.length * 15} SVMs). Click any cell to train with it.`;
+        $('runCV').disabled = false; drawCV();
+      }
+    };
+    setTimeout(work, 0);
+  };
+  let cvGeom = null;
+  function drawCV() {
+    const cv = $('cv'), { ctx, w, h } = fit(cv), gs = cvRes ? cvRes.gs : (st.kernel === 'linear' ? [0] : GG), pl = 58, pb = 40, pt = 8, W = w - pl - 70, H = h - pb - pt;
+    const cw = W / CG.length, ch = H / gs.length, acc = hexRgb(css('--accent')), bg = hexRgb(css('--surface-2'));
+    cvGeom = { pl, pt, cw, ch, gs };
+    ctx.font = '11px Inter,sans-serif';
+    let lo = 1, hi = 0; if (cvRes) cvRes.acc.forEach(v => { lo = Math.min(lo, v); hi = Math.max(hi, v); });
+    CG.forEach((c, i) => gs.forEach((g, j) => {
+      const x = pl + i * cw, y = pt + (gs.length - 1 - j) * ch, v = cvRes && cvRes.acc.get(c + ',' + g);
+      if (v !== undefined) { const t = hi > lo ? (v - lo) / (hi - lo) : 1; ctx.fillStyle = `rgb(${bg.map((b, q) => Math.round(b + (acc[q] - b) * (0.15 + 0.85 * t)))})`; }
+      else ctx.fillStyle = css('--surface-2');
+      ctx.fillRect(x + 1, y + 1, cw - 2, ch - 2);
+      if (v !== undefined) { ctx.fillStyle = (hi > lo ? (v - lo) / (hi - lo) : 1) > 0.55 ? css('--surface') : css('--text'); ctx.font = '600 12px "JetBrains Mono",monospace'; ctx.fillText((100 * v).toFixed(1), x + cw / 2 - 15, y + ch / 2 + 4); ctx.font = '11px Inter,sans-serif'; }
+      if (cvRes && cvRes.best && cvRes.best[0] === c && cvRes.best[1] === g) { ctx.fillStyle = css('--text'); ctx.fillText('★', x + 4, y + 13); }
+    }));
+    const ci = CG.reduce((b, c, i) => Math.abs(c - +$('cC').value) < Math.abs(CG[b] - +$('cC').value) ? i : b, 0);
+    const gj = gs.length === 1 ? 0 : gs.reduce((b, g, j) => Math.abs(g - +$('gam').value) < Math.abs(gs[b] - +$('gam').value) ? j : b, 0);
+    ctx.strokeStyle = css('--text'); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(pl + ci * cw + cw - 10, pt + (gs.length - 1 - gj) * ch + 10, 4, 0, 7); ctx.stroke();
+    ctx.fillStyle = css('--muted'); CG.forEach((c, i) => ctx.fillText(fmt(10 ** c), pl + i * cw + cw / 2 - 10, pt + H + 16)); ctx.fillText('C', pl + W / 2, h - 6);
+    gs.forEach((g, j) => ctx.fillText(st.kernel === 'linear' ? 'n/a' : fmt(10 ** g), 14, pt + (gs.length - 1 - j) * ch + ch / 2 + 4));
+    ctx.save(); ctx.translate(10, pt + H / 2 + 4); ctx.rotate(-Math.PI / 2); ctx.fillText('γ', 0, 0); ctx.restore();
+    if (cvRes && hi >= lo) { const lx = pl + W + 18; for (let q = 0; q < 40; q++) { const t = 1 - q / 39; ctx.fillStyle = `rgb(${bg.map((b, k) => Math.round(b + (acc[k] - b) * (0.15 + 0.85 * t)))})`; ctx.fillRect(lx, pt + q * H / 40, 12, H / 40 + 1); } ctx.fillStyle = css('--muted'); ctx.fillText((100 * hi).toFixed(0) + '%', lx + 16, pt + 10); ctx.fillText((100 * lo).toFixed(0) + '%', lx + 16, pt + H); }
+  }
+  $('cv').addEventListener('click', e => {
+    if (!cvGeom) return; const r = e.currentTarget.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    const i = Math.floor((x - cvGeom.pl) / cvGeom.cw), j = cvGeom.gs.length - 1 - Math.floor((y - cvGeom.pt) / cvGeom.ch);
+    if (i < 0 || i >= CG.length || j < 0 || j >= cvGeom.gs.length) return;
+    $('cC').value = CG[i]; if (st.kernel !== 'linear') $('gam').value = cvGeom.gs[j]; st.playing = true; restart(); $('train').scrollIntoView();
+  });
+
+  let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(redrawAll, 120); });
+  full(); requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>

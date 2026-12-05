@@ -5,6 +5,7 @@
 [![Plotly Interactive](https://img.shields.io/badge/Plotly-Interactive%20Dashboard-3F4F75.svg)](plots/interactive_dashboard.html)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE.md)
 [![GitHub Package](https://img.shields.io/badge/ghcr.io-agri--svm--classification-2496ED.svg?logo=docker&logoColor=white)](https://github.com/lunganlungpg/agri-svm-classification/pkgs/container/agri-svm-classification)
+[![Algorithm Visualiser](https://img.shields.io/badge/Algorithm%20Visualiser-live-0b7a55.svg)](https://lunganlungpg.github.io/agri-svm-classification/)
 
 An open reference repository providing complete implementations, diagnostic figures, interactive **Plotly** dashboards, and tutorials for **Support Vector Machine (SVM)** classification in precision agriculture and crop phenomics.
 
@@ -31,6 +32,20 @@ Evaluating classification accuracy across Healthy, Nutrient Deficiency, and Fung
 Receiver Operating Characteristic curves with Area Under Curve (AUC) metrics for each crop condition:
 
 ![ROC Curves](plots/roc_ovr_curves.png)
+
+---
+
+## 🧮 SVM Algorithm Visualiser
+
+### [▶ Open the visualiser](https://lunganlungpg.github.io/agri-svm-classification/)
+
+Watch the SVM train on the real phenomics data, step by step, in your browser:
+
+- **SMO, live**: the three one-vs-one sub-problems that `SVC` solves for three classes, with the working pair, support vectors, α weights and each sub-problem's KKT gap updating every frame.
+- **Reactive controls**: any two features, linear / RBF / polynomial kernel, $C$, $\gamma$, degree, train/test split. Every change retrains immediately; decision regions, train and test accuracy, and the test confusion matrix follow.
+- **$C \times \gamma$ grid search**: 5-fold stratified cross-validation rerun in the browser on the training split; click a cell to train with it.
+
+The solver is a from-scratch SMO with LIBSVM's update and voting rules. On the default settings it gives the same test predictions as scikit-learn's `SVC`. Source: [`docs/index.html`](docs/index.html) (single self-contained file; open it locally or via GitHub Pages).
 
 ---
 
@@ -62,6 +77,8 @@ Explore the models interactively in any web browser:
 │   ├── roc_ovr_curves.png            # Multiclass One-vs-Rest ROC curves
 │   ├── interactive_dashboard.html    # Standalone interactive Plotly dashboard
 │   └── interactive_3d_scatter.html   # Rotatable 3D phenomic feature space
+├── docs/
+│   └── index.html                    # Interactive algorithm visualiser (GitHub Pages)
 ├── python/
 │   ├── __init__.py                   # Public API of the `agrisvm` Python package
 │   ├── cli.py                        # `agri-svm` command-line tool
