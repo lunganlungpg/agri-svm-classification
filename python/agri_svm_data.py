@@ -65,3 +65,11 @@ def resolve_output_dir(output_dir: Optional[str] = None) -> str:
 def load_sample_data(data_path: Optional[str] = None) -> pd.DataFrame:
     """Load the crop phenomics dataset (5 spectral/phenomic features + ``condition``)."""
     return pd.read_csv(resolve_data_path(data_path))
+
+
+def class_colours(classes) -> list:
+    """One colour for each class: fixed for the sample data, else from a palette."""
+    known = {"Healthy": "#047857", "Nutrient_Deficiency": "#d97706", "Fungal_Blight": "#dc2626"}
+    palette = ["#1f77b4", "#9467bd", "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#17becf",
+               "#ff7f0e", "#2ca02c", "#d62728"]
+    return [known.get(name, palette[i % len(palette)]) for i, name in enumerate(classes)]

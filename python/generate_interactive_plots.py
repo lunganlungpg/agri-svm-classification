@@ -18,9 +18,9 @@ from sklearn.metrics import confusion_matrix, classification_report
 # Works both inside the installed ``agrisvm`` package and as a plain script
 # run from the repository (``python python/<script>.py``).
 try:
-    from .agri_svm_data import resolve_data_path, resolve_output_dir
+    from .agri_svm_data import class_colours, resolve_data_path, resolve_output_dir
 except ImportError:  # no parent package -> running as a standalone script
-    from agri_svm_data import resolve_data_path, resolve_output_dir
+    from agri_svm_data import class_colours, resolve_data_path, resolve_output_dir
 
 
 def build_interactive_visuals(data_path=None, output_dir=None):
@@ -103,7 +103,7 @@ def build_interactive_visuals(data_path=None, output_dir=None):
         )
 
     # Subplot (2,1): 2D Phenomics Scatter
-    class_colors = {"Healthy": "#059669", "Nutrient_Deficiency": "#d97706", "Fungal_Blight": "#dc2626"}
+    class_colors = dict(zip(classes, class_colours(classes)))
     for cls in classes:
         sub = df[df["condition"] == cls]
         fig.add_trace(

@@ -9,7 +9,9 @@ import os
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
+from sklearn.calibration import CalibratedClassifierCV
 from sklearn.svm import SVC
+from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler, label_binarize
 from sklearn.model_selection import GridSearchCV, train_test_split
 from sklearn.metrics import confusion_matrix, roc_curve, auc
@@ -17,9 +19,9 @@ from sklearn.metrics import confusion_matrix, roc_curve, auc
 # Works both inside the installed ``agrisvm`` package and as a plain script
 # run from the repository (``python python/<script>.py``).
 try:
-    from .agri_svm_data import resolve_data_path, resolve_output_dir
+    from .agri_svm_data import class_colours, resolve_data_path, resolve_output_dir
 except ImportError:  # no parent package -> running as a standalone script
-    from agri_svm_data import resolve_data_path, resolve_output_dir
+    from agri_svm_data import class_colours, resolve_data_path, resolve_output_dir
 
 
 def generate_all_plots(data_path=None, output_dir=None):
@@ -70,8 +72,8 @@ def generate_all_plots(data_path=None, output_dir=None):
     xx, yy = np.meshgrid(np.linspace(x_min, x_max, 250), np.linspace(y_min, y_max, 250))
     grid_points = np.c_[xx.ravel(), yy.ravel()]
 
-    cmap_bg = plt.get_cmap("Pastel2", 3)
-    cmap_pts = ["#047857", "#d97706", "#dc2626"]
+    cmap_pts = class_colours(classes)
+    levels = np.arange(len(classes) + 1) - 0.5
 
     for ax, kernel_name, model in [
         (ax1, "Linear Kernel SVM", SVC(kernel="linear", C=1.0)),
@@ -79,7 +81,7 @@ def generate_all_plots(data_path=None, output_dir=None):
     ]:
         model.fit(X_2d_scaled, y_2d_int)
         Z = model.predict(grid_points).reshape(xx.shape)
-        ax.contourf(xx, yy, Z, alpha=0.35, cmap=cmap_bg)
+        ax.contourf(xx, yy, Z, levels=levels, colors=cmap_pts, alpha=0.2)
         ax.contour(xx, yy, Z, colors="#475569", linewidths=0.8, alpha=0.7)
 
         # Plot training points by class
@@ -107,7 +109,7 @@ def generate_all_plots(data_path=None, output_dir=None):
 
     plt.suptitle("SVM Decision Boundaries & Support Vector Margins in Precision Agriculture", fontsize=12, fontweight="bold", y=1.02)
     plt.tight_layout()
-    plt.savefig(os.path.join(plots_dir, "svm_decision_boundaries.png"))
+    plt.savefig(os.path.join(plots_dir, "svm_decision_boundaries.png"), bbox_inches="tight")
     plt.close()
 
     # -------------------------------------------------------------
@@ -145,8 +147,13 @@ def generate_all_plots(data_path=None, output_dir=None):
         "C": [0.1, 1.0, 5.0, 20.0, 100.0],
         "gamma": [0.005, 0.02, 0.1, 0.5, 2.0]
     }
-    grid = GridSearchCV(SVC(kernel="rbf"), param_grid, cv=5, scoring="accuracy")
-    grid.fit(X_train_scaled, y_train)
+    # The scaler is fitted inside each fold, so no fold sees the mean of its test part
+    grid = GridSearchCV(
+        make_pipeline(StandardScaler(), SVC(kernel="rbf")),
+        {f"svc__{name}": values for name, values in param_grid.items()},
+        cv=5, scoring="accuracy",
+    )
+    grid.fit(X_train, y_train)
 
     scores_matrix = grid.cv_results_["mean_test_score"].reshape(len(param_grid["C"]), len(param_grid["gamma"]))
 
@@ -161,7 +168,7 @@ def generate_all_plots(data_path=None, output_dir=None):
     for i in range(len(param_grid["C"])):
         for j in range(len(param_grid["gamma"])):
             val = scores_matrix[i, j]
-            color = "white" if val > 0.85 else "black"
+            color = "white" if im.norm(val) > 0.5 else "black"
             ax.text(j, i, f"{val:.3f}", ha="center", va="center", color=color, fontsize=9)
     ax.set_title("RBF Kernel Hyperparameter Optimization (C vs. Gamma Grid)", fontsize=11, fontweight="bold", pad=12)
     ax.set_xlabel("Gamma (RBF Kernel Bandwidth)", fontsize=10, fontweight="bold")
@@ -169,26 +176,21 @@ def generate_all_plots(data_path=None, output_dir=None):
     plt.tight_layout()
     plt.savefig(os.path.join(plots_dir, "hyperparameter_gridsearch.png"))
     plt.close()
-    plt.title("RBF Kernel Hyperparameter Optimization (C vs. Gamma Grid)", fontsize=11, fontweight="bold", pad=12)
-    plt.xlabel("Gamma (RBF Kernel Bandwidth)", fontsize=10, fontweight="bold")
-    plt.ylabel("Regularization Parameter (C)", fontsize=10, fontweight="bold")
-    plt.tight_layout()
-    plt.savefig(os.path.join(plots_dir, "hyperparameter_gridsearch.png"))
-    plt.close()
 
     # -------------------------------------------------------------
     # Plot 4: Multiclass ROC-AUC Curves (One-vs-Rest)
     # -------------------------------------------------------------
-    svm_prob = SVC(kernel="rbf", C=grid.best_params_["C"], gamma=grid.best_params_["gamma"], probability=True, random_state=42)
-    svm_prob.fit(X_train_scaled, y_train)
-    y_probs = svm_prob.predict_proba(X_test_scaled)
+    svm_prob = CalibratedClassifierCV(grid.best_estimator_, ensemble=False)
+    scores = svm_prob.fit(X_train, y_train).predict_proba(X_test)
     y_test_bin = label_binarize(y_test, classes=classes)
+    if len(classes) == 2:  # label_binarize gives one column only, for the second class
+        y_test_bin = np.column_stack([1 - y_test_bin, y_test_bin])
 
     plt.figure(figsize=(7, 5.5), dpi=300)
-    colors = ["#047857", "#d97706", "#dc2626"]
+    colors = class_colours(classes)
 
     for i, cls_name in enumerate(classes):
-        fpr, tpr, _ = roc_curve(y_test_bin[:, i], y_probs[:, i])
+        fpr, tpr, _ = roc_curve(y_test_bin[:, i], scores[:, i])
         roc_auc = auc(fpr, tpr)
         plt.plot(fpr, tpr, color=colors[i], lw=2.2, label=f"{cls_name} (AUC = {roc_auc:.3f})")
 
